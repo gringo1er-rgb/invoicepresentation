@@ -14,7 +14,7 @@ class InvoicePresentation extends Module
     {
         $this->name = 'invoicepresentation';
         $this->tab = 'billing_invoicing';
-        $this->version = '1.0.5';
+        $this->version = '1.0.6';
         $this->author = 'Hervé D';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '9.2.0', 'max' => _PS_VERSION_];
@@ -34,13 +34,37 @@ class InvoicePresentation extends Module
         if (!parent::install()) {
             return false;
         }
-        if ($this->installExemptionStorage()) {
+        if ($this->installExemptionStorage() && $this->installExemptionTab()) {
             return true;
         }
 
         parent::uninstall();
 
         return false;
+    }
+
+    public function installExemptionTab(): bool
+    {
+        $className = 'AdminInvoicePresentationExemptions';
+        if (Tab::getIdFromClassName($className)) {
+            return true;
+        }
+
+        $parentId = (int) Tab::getIdFromClassName('AdminParentOrders');
+        if (!$parentId) {
+            return false;
+        }
+
+        $tab = new Tab();
+        $tab->class_name = $className;
+        $tab->module = $this->name;
+        $tab->id_parent = $parentId;
+        $tab->active = true;
+        foreach (Language::getLanguages(false) as $language) {
+            $tab->name[(int) $language['id_lang']] = 'Exos de TVA';
+        }
+
+        return $tab->add();
     }
 
     public function installExemptionStorage(): bool
@@ -172,7 +196,7 @@ class InvoicePresentation extends Module
         $regime = $values['exemption_regime'] ?? '';
         $confirmed = ($values['exemption_confirmed'] ?? '') === '1';
 
-        return '<form class="panel" method="post" action="' . Tools::safeOutput($url) . '">
+        return '<form id="invoicepresentation-exemptions" class="panel" method="post" action="' . Tools::safeOutput($url . '#invoicepresentation-exemptions') . '">
             <h3>Facture exonérée hors métropole</h3>
             <p>Pour une facture déjà émise sans TVA et avec un numéro de TVA client renseigné. Le motif et les numéros sont conservés avec la facture.</p>
             <input type="hidden" name="invoicepresentation_token" value="' . Tools::safeOutput($token) . '">
