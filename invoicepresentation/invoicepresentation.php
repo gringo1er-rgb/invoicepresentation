@@ -14,7 +14,7 @@ class InvoicePresentation extends Module
     {
         $this->name = 'invoicepresentation';
         $this->tab = 'billing_invoicing';
-        $this->version = '1.0.4';
+        $this->version = '1.0.5';
         $this->author = 'Hervé D';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '9.2.0', 'max' => _PS_VERSION_];
@@ -164,35 +164,41 @@ class InvoicePresentation extends Module
         }
     }
 
-    private function renderExemptionForm(string $url, string $token): string
+    private function renderExemptionForm(string $url, string $token, array $values): string
     {
+        $order = $values['exemption_order'] ?? '';
+        $invoice = $values['exemption_invoice_number'] ?? '';
+        $sellerVat = $values['exemption_seller_vat'] ?? '';
+        $regime = $values['exemption_regime'] ?? '';
+        $confirmed = ($values['exemption_confirmed'] ?? '') === '1';
+
         return '<form class="panel" method="post" action="' . Tools::safeOutput($url) . '">
             <h3>Facture exonérée hors métropole</h3>
             <p>Pour une facture déjà émise sans TVA et avec un numéro de TVA client renseigné. Le motif et les numéros sont conservés avec la facture.</p>
             <input type="hidden" name="invoicepresentation_token" value="' . Tools::safeOutput($token) . '">
             <div class="form-group">
                 <label for="exemption-order">ID de la commande</label>
-                <input class="form-control fixed-width-lg" type="number" min="1" required id="exemption-order" name="exemption_order">
+                <input class="form-control fixed-width-lg" type="number" min="1" required id="exemption-order" name="exemption_order" value="' . Tools::safeOutput($order) . '">
             </div>
             <div class="form-group">
                 <label for="exemption-invoice">Numéro de facture, chiffres sans préfixe</label>
-                <input class="form-control fixed-width-lg" type="number" min="1" required id="exemption-invoice" name="exemption_invoice_number">
+                <input class="form-control fixed-width-lg" type="number" min="1" required id="exemption-invoice" name="exemption_invoice_number" value="' . Tools::safeOutput($invoice) . '">
             </div>
             <div class="form-group">
                 <label for="exemption-regime">Motif de l’exonération</label>
                 <select class="form-control" id="exemption-regime" name="exemption_regime" required>
                     <option value="">Choisir un motif</option>
-                    <option value="eu">Livraison intracommunautaire</option>
-                    <option value="drom">Expédition vers un DROM</option>
-                    <option value="export">Exportation par le vendeur ou pour son compte</option>
+                    <option value="eu"' . ($regime === 'eu' ? ' selected' : '') . '>Livraison intracommunautaire</option>
+                    <option value="drom"' . ($regime === 'drom' ? ' selected' : '') . '>Expédition vers un DROM</option>
+                    <option value="export"' . ($regime === 'export' ? ' selected' : '') . '>Exportation par le vendeur ou pour son compte</option>
                 </select>
             </div>
             <div class="form-group">
                 <label for="exemption-seller-vat">Numéro de TVA du vendeur, requis pour une livraison intracommunautaire</label>
-                <input class="form-control fixed-width-lg" id="exemption-seller-vat" name="exemption_seller_vat" maxlength="64">
+                <input class="form-control fixed-width-lg" id="exemption-seller-vat" name="exemption_seller_vat" maxlength="64" value="' . Tools::safeOutput($sellerVat) . '">
             </div>
             <div class="checkbox">
-                <label><input type="checkbox" name="exemption_confirmed" value="1" required> Je confirme le motif fiscal, le justificatif d’expédition et, pour une livraison intracommunautaire, la validité du numéro de TVA du client.</label>
+                <label><input type="checkbox" name="exemption_confirmed" value="1" required' . ($confirmed ? ' checked' : '') . '> Je confirme le motif fiscal, le justificatif d’expédition et, pour une livraison intracommunautaire, la validité du numéro de TVA du client.</label>
             </div>
             <button type="submit" class="btn btn-primary" name="save_invoicepresentation_exemption" value="1">Enregistrer le motif pour cette facture</button>
         </form>';
@@ -210,6 +216,7 @@ class InvoicePresentation extends Module
     {
         $token = hash_hmac('sha256', $this->name . ':' . (int) $this->context->employee->id, _COOKIE_KEY_);
         $feedback = '';
+        $exemptionValues = [];
 
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['save_invoicepresentation'])) {
             $provided = $_POST['invoicepresentation_token'] ?? null;
@@ -240,6 +247,7 @@ class InvoicePresentation extends Module
                     $this->saveExemption();
                     $feedback = $this->displayConfirmation('Motif enregistré pour cette facture.');
                 } catch (RuntimeException $error) {
+                    $exemptionValues = array_filter($_POST, 'is_string');
                     $feedback = $this->displayError(Tools::safeOutput($error->getMessage()));
                 }
             }
@@ -254,7 +262,7 @@ class InvoicePresentation extends Module
             . $this->renderChoice(self::VAT, 'Afficher le numéro de TVA du client', 'Affiche le numéro de TVA s’il est renseigné dans l’adresse de facturation de la commande.')
             . $this->renderChoice(self::IDENTIFIERS, 'Afficher le SIRET/NIF du client', 'Affiche le SIRET du compte client ou, selon les données disponibles, le SIRET/NIF de son adresse de facturation professionnelle.')
             . '<button class="btn btn-primary" type="submit" name="save_invoicepresentation" value="1">Enregistrer</button>
-        </form>' . $this->renderExemptionForm($url, $token);
+        </form>' . $this->renderExemptionForm($url, $token, $exemptionValues);
     }
 
     private function renderChoice(string $key, string $label, string $help): string
